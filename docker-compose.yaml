@@ -1,0 +1,42 @@
+services:
+  zipkin:
+    image: openzipkin/zipkin:latest
+    ports:
+      - "9411:9411"
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml
+    depends_on:
+      - zipkin
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+
+  service-b:
+    build:
+      context: .
+      dockerfile: Dockerfile.service-b
+    environment:
+      PORT: "8081"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "otel-collector:4318"
+      VIACEP_BASE_URL: "https://viacep.com.br"
+      GEOCODING_BASE_URL: "https://geocoding-api.open-meteo.com"
+      WEATHER_BASE_URL: "https://api.open-meteo.com"
+    depends_on:
+      - otel-collector
+
+  service-a:
+    build:
+      context: .
+      dockerfile: Dockerfile.service-a
+    environment:
+      PORT: "8080"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "otel-collector:4318"
+      SERVICE_B_URL: "http://service-b:8081/weather"
+    depends_on:
+      - service-b
+    ports:
+      - "8080:8080"
